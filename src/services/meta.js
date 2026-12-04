@@ -46,6 +46,7 @@ async function graph(path, { token, method = 'GET', params = {}, signal } = {}) 
 export function describeMetaError(e) {
   const code = Number(String(e?.code || '').replace('meta_', ''));
   if (e?.code === 'NO_TOKEN') return e.message;
+  if (/pages_messaging permission is reviewed|app is live|instagram_manage_messages permission is reviewed/i.test(e?.message || '')) return `Meta app not approved for messaging yet: ${e.message} Reading messages works in Development mode; sending to customers needs the app switched to Live and Advanced Access for pages_messaging (and instagram_manage_messages) granted through App Review at developers.facebook.com.`;
   if (code === 190) return `Meta token rejected (${e.message}). Generate a new system-user token in Business Settings and paste it in Settings → Meta publishing.`;
   if ([10, 200, 203, 299].includes(code)) return `Meta refused: missing permission. ${e.message} Check the system user has the Page assigned with full control and the token includes ${REQUIRED_PERMISSIONS.join(', ')}.`;
   if ([4, 17, 32, 613].includes(code)) return `Meta rate limit reached. ${e.message} Wait a few minutes and try again.`;
