@@ -16,7 +16,7 @@ const OWNER_ONLY = new Set(['deleteBrand', 'reset']);
 
 const COLLECTIONS = [
   'brands', 'socialAccounts', 'posts', 'assets', 'packages', 'campaignMarkers', 'performance',
-  'gmcProducts', 'decisions', 'tasks', 'prompts', 'captionTemplates', 'canvaLinks', 'complianceEvents',
+  'gmcProducts', 'decisions', 'tasks', 'prompts', 'captionTemplates', 'canvaLinks', 'complianceEvents', 'inboxNotes',
 ];
 
 function load() {

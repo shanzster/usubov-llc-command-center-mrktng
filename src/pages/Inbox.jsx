@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext.jsx';
 import { PageHead, Card, BrandContextBar, Empty } from '../components/ui.jsx';
+import InboxNotes from '../components/InboxNotes.jsx';
 import { useMetaIds, useMetaData, inboxSeenAt, markInboxSeen } from '../hooks/useMeta.js';
 import { fetchInstagramComments, fetchFacebookComments, fetchConversations, replyToComment, sendMessage, moderateComment, invalidateMeta, describeMetaError } from '../services/meta.js';
 import { relTime, fmtDateTime } from '../utils/dates.js';
@@ -109,7 +110,13 @@ function BrandInboxInner({ brand, kind }) {
   const [draft, setDraft] = useState({}); // id → text
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
+  const [selected, setSelected] = useState('');
+  const [noteDraft, setNoteDraft] = useState(null);
+  const [draftKey, setDraftKey] = useState(0);
+  const scrollRef = useRef(null);
   useEffect(() => { if (data && data.length) markInboxSeen(brand.id, kind); }, [data, brand.id, kind]);
+  const PLAT = { instagram: 'Instagram', facebook: kind === 'messages' ? 'Messenger' : 'Facebook' };
+  function noteFrom(kindOf, text, reason) { setNoteDraft({ kind: kindOf, text, reason }); setDraftKey((k) => k + 1); }
 
   const list = useMemo(() => (data || []).filter((c) => (platform === 'all' || c.platform === platform) && (kind === 'messages' || !hideOwn || !c.isOwn)), [data, platform, hideOwn, kind]);
   const groups = useMemo(() => {
@@ -118,6 +125,9 @@ function BrandInboxInner({ brand, kind }) {
     for (const c of list) { if (!m.has(c.post.id)) m.set(c.post.id, { post: c.post, platform: c.platform, comments: [] }); m.get(c.post.id).comments.push(c); }
     return [...m.values()].sort((a, b) => b.comments[0].at.localeCompare(a.comments[0].at));
   }, [list, kind]);
+
+  const current = kind === 'messages' ? (list.find((c) => c.id === selected) || list[0] || null) : null;
+  useEffect(() => { const el = scrollRef.current; if (el) el.scrollTop = el.scrollHeight; }, [current?.id, current?.messages?.length]);
 
   async function send(item) {
     const text = (draft[item.id] || '').trim();
@@ -174,22 +184,37 @@ function BrandInboxInner({ brand, kind }) {
             {loading && !data && <div className="small faint">Loading {kind} from Meta…</div>}
             {data && list.length === 0 && <Card><div className="small faint">No {kind}{platform !== 'all' ? ' for this platform' : ''}.</div></Card>}
 
-            {kind === 'messages' ? (
-              <div className="stack">
-                {list.map((c) => (
-                  <div key={c.id} className="inbox-thread">
-                    <div className="inbox-post">
-                      <span className="av" style={{ width: 36, height: 36, borderRadius: '50%', background: 'var(--surface-3)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 600 }}>{c.name.slice(0, 1).toUpperCase()}</span>
-                      <div style={{ flex: 1, minWidth: 0 }}><b className="small">{c.name}</b><div className="small faint">{c.platform === 'instagram' ? 'Instagram' : 'Messenger'} · {relTime(c.updated)}{c.unread ? ` · ${c.unread} unread` : ''}</div></div>
+            <div className={`inbox-layout ${kind === 'messages' ? '' : 'two'}`}>
+              {kind === 'messages' && (
+                <aside className="chat-list">
+                  {list.length === 0 && <div className="small faint" style={{ padding: 14 }}>No conversations.</div>}
+                  {list.map((c) => { const last = c.messages[c.messages.length - 1]; return (
+                    <button key={c.id} className={`chat-head ${current?.id === c.id ? 'on' : ''} ${c.unread ? 'unread' : ''}`} onClick={() => setSelected(c.id)}>
+                      <span className="av">{c.name.slice(0, 1).toUpperCase()}<span className={`pf ${c.platform}`}>{PF[c.platform]}</span></span>
+                      <span style={{ minWidth: 0 }}><b>{c.name}</b><small>{last ? `${last.isOwn ? 'You: ' : ''}${last.text || 'attachment'}` : ''}</small></span>
+                      <span className="meta"><span>{relTime(c.updated)}</span>{c.unread ? <span className="badge">{c.unread}</span> : null}</span>
+                    </button>
+                  ); })}
+                </aside>
+              )}
+              {kind === 'messages' ? (
+                <section className="chat-pane">
+                  {!current ? <div className="small faint" style={{ padding: 20 }}>{data ? 'Pick a conversation on the left.' : 'Loading…'}</div> : (<>
+                    <div className="top">
+                      <span className="av" style={{ width: 36, height: 36, borderRadius: '50%', background: 'var(--surface-3)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 600, flex: 'none' }}>{current.name.slice(0, 1).toUpperCase()}</span>
+                      <div style={{ flex: 1, minWidth: 0 }}><b>{current.name}</b><div className="small faint">{PLAT[current.platform]} · {current.messages.length} message{current.messages.length === 1 ? '' : 's'} · last {relTime(current.updated)}{current.unread ? ` · ${current.unread} unread` : ''}</div></div>
+                      <button className="btn sm" title="Start a note about this conversation" onClick={() => { const last = [...current.messages].reverse().find((m) => !m.isOwn); noteFrom('order', `${current.name} (${PLAT[current.platform]}): `, (last?.text || '').replace(/\s+/g, ' ').slice(0, 140)); }}>Note this</button>
                     </div>
-                    <div style={{ padding: '10px 14px' }}>
-                      {c.messages.map((m) => <div key={m.id} className={`reply ${m.isOwn ? 'own' : ''}`} style={{ marginTop: 6, padding: '4px 0 4px 12px', borderLeft: '2px solid var(--border)', fontSize: 13 }}><b style={{ color: m.isOwn ? 'var(--link)' : 'inherit' }}>{m.isOwn ? brand.name : m.from || c.name}</b> <span className="faint small">{relTime(m.at)}</span><div style={{ whiteSpace: 'pre-wrap' }}>{m.text || <i className="faint">attachment</i>}</div></div>)}
-                      {replyBox(c, `Message ${c.name} as ${brand.name}…`)}
+                    <div className="chat-scroll" ref={scrollRef}>
+                      {current.messages.map((m) => <div key={m.id} className={`bubble ${m.isOwn ? 'own' : ''}`}>{m.text || <i>attachment</i>}<span className="when">{m.isOwn ? brand.name : m.from || current.name} · {relTime(m.at)}</span></div>)}
                     </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
+                    <div className="compose">
+                      <textarea className="input" rows={1} value={draft[current.id] || ''} onChange={(e) => setDraft((d) => ({ ...d, [current.id]: e.target.value }))} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(current); } }} placeholder={`Message ${current.name} as ${brand.name}… (Enter sends, Shift+Enter for a new line)`} />
+                      <button className="btn primary" disabled={busy === current.id || !(draft[current.id] || '').trim()} onClick={() => send(current)}>{busy === current.id ? 'Sending…' : 'Send'}</button>
+                    </div>
+                  </>)}
+                </section>
+              ) : (
               <div className="stack">
                 {groups.map((g) => (
                   <div key={g.post.id} className="inbox-thread">
@@ -211,6 +236,7 @@ function BrandInboxInner({ brand, kind }) {
                               <b className="small">{c.from}</b><span className="small faint">{relTime(c.at)}</span>{c.likes ? <span className="small faint">♡ {c.likes}</span> : null}
                               {isNew && !c.isOwn && <span className="pill good" style={{ fontSize: 10 }}>new</span>}{c.hidden && <span className="pill warn" style={{ fontSize: 10 }}>hidden</span>}
                               {!c.isOwn && <span className="row" style={{ gap: 4, marginLeft: 'auto' }}>
+                                <button className="btn sm ghost" title="Start a note about this comment" onClick={() => noteFrom('other', `${c.from} (${PLAT[c.platform]} comment): `, (c.text || '').replace(/\s+/g, ' ').slice(0, 140))}>Note</button>
                                 <button className="btn sm ghost" disabled={busy === c.id} onClick={() => moderate(c, c.hidden ? 'unhide' : 'hide')}>{c.hidden ? 'Unhide' : 'Hide'}</button>
                                 <button className="btn sm ghost" style={{ color: 'var(--critical)' }} disabled={busy === c.id} onClick={() => moderate(c, 'delete')}>Delete</button>
                               </span>}
@@ -225,7 +251,9 @@ function BrandInboxInner({ brand, kind }) {
                   </div>
                 ))}
               </div>
-            )}
+              )}
+              <InboxNotes key={draftKey} brand={brand} draft={noteDraft} />
+            </div>
           </>
         )}
     </>

@@ -66,6 +66,7 @@ export function buildSeed() {
     assets: [],
     packages: [],
     campaignMarkers: [],
+    inboxNotes: [],
     performance: [],
     gmcProducts: [],
     decisions: [],
