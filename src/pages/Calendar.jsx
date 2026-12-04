@@ -31,7 +31,14 @@ export default function Calendar() {
   const [metaByBrand, setMetaByBrand] = useState({});
   const [metaTick, setMetaTick] = useState(0);
   const connected = useMemo(() => state.brands.filter((b) => metaReady(b.id)), [state.brands]);
-  const onMetaData = useCallback((id, items) => setMetaByBrand((m) => (m[id] === items ? m : { ...m, [id]: items })), []);
+  const [metaStatus, setMetaStatus] = useState({});
+  const onMetaData = useCallback((id, items, loading, error) => {
+    setMetaByBrand((m) => (m[id] === items ? m : { ...m, [id]: items }));
+    setMetaStatus((st) => (st[id]?.loading === loading && st[id]?.error === error ? st : { ...st, [id]: { loading, error } }));
+    if (error) console.warn('Meta calendar failed for', id, error);
+  }, []);
+  const metaLoading = connected.some((b) => !metaStatus[b.id] || metaStatus[b.id].loading);
+  const metaErrors = connected.map((b) => metaStatus[b.id]?.error && `${b.name}: ${metaStatus[b.id].error}`).filter(Boolean);
   const metaPosts = useMemo(() => {
     const publishedHere = new Set(state.posts.map((p) => p.published?.id).filter(Boolean));
     return Object.values(metaByBrand).flat().filter((p) => !publishedHere.has(p.metaId));
@@ -92,10 +99,11 @@ export default function Calendar() {
         <BrandPill brands={state.brands} value={brandId} onChange={setBrandId} />
         <FilterPill label="Platform" value={platform} onChange={setPlatform} options={PLATFORMS.map((p) => ({ value: p, label: PLATFORM_LABEL[p] }))} />
         <FilterPill label="Status" value={status} onChange={setStatus} options={POST_STATUSES.map((s) => ({ value: s, label: POST_STATUS_LABEL[s] }))} />
-        {connected.length > 0 && <label className="small row" style={{ gap: 6 }} title="Facebook posts scheduled in Meta Business Suite, plus everything already published on Instagram and Facebook"><input type="checkbox" checked={showMeta} onChange={(e) => setShowMeta(e.target.checked)} /> Meta posts <span className="faint">({metaPosts.length})</span></label>}
+        {connected.length > 0 && <label className="small row" style={{ gap: 6 }} title="Facebook posts scheduled in Meta Business Suite, plus everything already published on Instagram and Facebook"><input type="checkbox" checked={showMeta} onChange={(e) => setShowMeta(e.target.checked)} /> Meta posts <span className="faint">{showMeta && metaLoading ? '(loading…)' : `(${metaPosts.length})`}</span></label>}
         {connected.length > 0 && showMeta && <button className="btn sm ghost" onClick={() => { invalidateMeta('metacal:'); setMetaByBrand({}); setMetaTick(metaTick + 1); }}>↻</button>}
       </div>
       {showMeta && connected.map((b) => <MetaCalendarLoader key={`${b.id}:${metaTick}`} brand={b} onData={onMetaData} />)}
+      {showMeta && metaErrors.length > 0 && <div className="notice critical mb small">Could not load Meta posts · {metaErrors.join(' · ')}</div>}
 
       {view === 'month' && (
         <div className="cal-month">
