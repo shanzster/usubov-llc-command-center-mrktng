@@ -348,17 +348,25 @@ export async function sendMessage({ pageId, token: userToken, recipientId, text 
 // metrics come as daily values that are summed here. Metrics Meta retired in 2025 are left out.
 export const IG_INSIGHT_METRICS = ['reach', 'views', 'profile_views', 'website_clicks', 'profile_links_taps', 'accounts_engaged', 'total_interactions', 'likes', 'comments', 'shares', 'saves', 'replies'];
 export const FB_INSIGHT_METRICS = ['page_views_total', 'page_media_view', 'page_post_engagements', 'page_daily_follows_unique', 'page_total_actions', 'page_video_views'];
-const windowFor = (days) => { const until = Math.floor(Date.now() / 1000); return { since: until - Math.min(days, 30) * 86400, until }; };
+// Meta caps one insights request at 30 days (Instagram total_value) or 93 days (Facebook daily series), and keeps
+// two years of history. Longer periods are split into back-to-back windows, newest first, and summed.
+const MAX_DAYS = 730;
+function windows(days, size) {
+  const now = Math.floor(Date.now() / 1000);
+  const out = [];
+  for (let end = now, left = Math.min(days, MAX_DAYS); left > 0; ) { const n = Math.min(left, size); out.push({ since: end - n * 86400, until: end }); end -= n * 86400; left -= n; }
+  return out;
+}
 
-/** fetchInstagramInsights(igUserId, token, { days }) → { reach, views, profile_views, website_clicks, …, followers_count } */
+/** fetchInstagramInsights(igUserId, token, { days }) → { reach, views, profile_views, website_clicks, …, followers_count, windows } */
 export async function fetchInstagramInsights(igUserId, token, { days = 28 } = {}) {
-  const { since, until } = windowFor(days);
-  const [ins, prof] = await Promise.all([
-    graph(`${igUserId}/insights`, { token, params: { metric: IG_INSIGHT_METRICS.join(','), period: 'day', metric_type: 'total_value', since, until } }),
+  const wins = windows(days, 30);
+  const [prof, ...chunks] = await Promise.all([
     graph(igUserId, { token, params: { fields: 'followers_count,media_count,username' } }),
+    ...wins.map((w) => graph(`${igUserId}/insights`, { token, params: { metric: IG_INSIGHT_METRICS.join(','), period: 'day', metric_type: 'total_value', since: w.since, until: w.until } })),
   ]);
-  const out = { followers_count: prof.followers_count ?? null, media_count: prof.media_count ?? null, username: prof.username };
-  for (const d of asArray(ins)) out[d.name] = d.total_value?.value ?? null;
+  const out = { followers_count: prof.followers_count ?? null, media_count: prof.media_count ?? null, username: prof.username, windows: wins.length };
+  for (const ins of chunks) for (const d of asArray(ins)) { const v = d.total_value?.value; if (typeof v === 'number') out[d.name] = (out[d.name] || 0) + v; else out[d.name] ??= null; }
   out.link_taps = (out.website_clicks || 0) + (out.profile_links_taps || 0);
   return out;
 }
@@ -366,16 +374,16 @@ export async function fetchInstagramInsights(igUserId, token, { days = 28 } = {}
 /** fetchFacebookInsights(pageId, userToken, { days }) → { page_views_total, page_media_view, …, followers_count, series: { metric: [daily] } } */
 export async function fetchFacebookInsights(pageId, userToken, { days = 28 } = {}) {
   const token = await pageTokenCached(pageId, userToken);
-  const { since, until } = windowFor(days);
-  const [ins, page] = await Promise.all([
-    graph(`${pageId}/insights`, { token, params: { metric: FB_INSIGHT_METRICS.join(','), period: 'day', since, until } }),
+  const wins = windows(days, 90);
+  const [page, ...chunks] = await Promise.all([
     graph(pageId, { token, params: { fields: 'followers_count,fan_count,name' } }),
+    ...wins.map((w) => graph(`${pageId}/insights`, { token, params: { metric: FB_INSIGHT_METRICS.join(','), period: 'day', since: w.since, until: w.until } })),
   ]);
-  const out = { followers_count: page.followers_count ?? page.fan_count ?? null, name: page.name, series: {} };
-  for (const d of asArray(ins)) {
+  const out = { followers_count: page.followers_count ?? page.fan_count ?? null, name: page.name, series: {}, windows: wins.length };
+  for (const ins of [...chunks].reverse()) for (const d of asArray(ins)) { // oldest window first so each series runs in date order
     const vals = (d.values || []).map((v) => (typeof v.value === 'number' ? v.value : 0));
-    out.series[d.name] = vals;
-    out[d.name] = vals.reduce((a, b) => a + b, 0);
+    out.series[d.name] = [...(out.series[d.name] || []), ...vals];
+    out[d.name] = (out[d.name] || 0) + vals.reduce((a, b) => a + b, 0);
   }
   return out;
 }

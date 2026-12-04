@@ -7,7 +7,7 @@ import { metaReady, invalidateMeta } from '../services/meta.js';
 import { compact } from '../utils/format.js';
 import { fmtDateTime } from '../utils/dates.js';
 
-const PERIODS = [{ value: 7, label: '7 days' }, { value: 14, label: '14 days' }, { value: 28, label: '28 days' }];
+const PERIODS = [{ value: 7, label: '7d' }, { value: 14, label: '14d' }, { value: 28, label: '28d' }, { value: 60, label: '60d' }, { value: 90, label: '90d' }, { value: 180, label: '6 months' }, { value: 365, label: '1 year' }];
 const IG_COLS = [
   ['followers_count', 'Followers', 'Total followers right now'],
   ['reach', 'Reach', 'Unique accounts that saw any of your content'],
@@ -48,7 +48,7 @@ export default function MetaMetrics() {
       <div className="row mb" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         <Segmented value={days} onChange={setDays} options={PERIODS} />
         <button className="btn sm" onClick={() => { invalidateMeta('insights:'); setRows({}); setTick(tick + 1); }}>Refresh</button>
-        <span className="small faint" style={{ marginLeft: 'auto' }}>{loaded} of {brands.length} brands loaded{at ? ` · as of ${fmtDateTime(at)}` : ''} · Meta allows windows up to 30 days</span>
+        <span className="small faint" style={{ marginLeft: 'auto' }}>{loaded} of {brands.length} brands loaded{at ? ` · as of ${fmtDateTime(at)}` : ''}{days > 30 ? ` · ${Math.ceil(days / 30)} Meta windows summed` : ''}</span>
       </div>
       <div className="grid grid-4 mb">
         <Stat label="Instagram reach" value={num(sum('ig', 'reach'))} delta={`${days} days, all brands`} />
@@ -62,7 +62,7 @@ export default function MetaMetrics() {
       <Card title="Facebook" sub="Page insights per brand. Followers is the current total; the rest sums the daily values over the period." className="mt">
         <MetricsTable side="fb" cols={FB_COLS} brands={brands} days={days} tick={tick} rows={rows} onData={onData} />
       </Card>
-      <p className="small faint mt">Meta counts these on its side with a delay of up to 48 hours, so today and yesterday can still move. Impressions and several Page metrics were retired by Meta in 2025 and are not available any more.</p>
+      <p className="small faint mt">Meta counts these on its side with a delay of up to 48 hours, so today and yesterday can still move. Meta answers at most 30 days of Instagram data per request, so longer periods are the sum of back-to-back 30-day windows: Reach and Engaged count unique accounts per window, so over 60 days and up a person seen in two windows is counted twice. Meta keeps two years of history. Impressions and several Page metrics were retired by Meta in 2025 and are not available any more.</p>
     </>
   );
 }
