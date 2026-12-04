@@ -380,3 +380,31 @@ export async function fetchFacebookInsights(pageId, userToken, { days = 28 } = {
   return out;
 }
 
+
+// ---------------------------------------------------------------------------------------------
+// Calendar overlay: what Meta itself holds for a brand. Facebook exposes posts scheduled in Business
+// Suite (scheduled_posts); Instagram has no API for scheduled content, so only published media shows.
+const iso = (unixOrIso) => (typeof unixOrIso === 'number' ? new Date(unixOrIso * 1000).toISOString() : new Date(unixOrIso).toISOString());
+
+/** fetchFacebookScheduled(pageId, userToken) → unpublished Page posts with a publish time, soonest first. */
+export async function fetchFacebookScheduled(pageId, userToken) {
+  const token = await pageTokenCached(pageId, userToken);
+  const r = await graph(`${pageId}/scheduled_posts`, { token, params: { fields: 'id,message,scheduled_publish_time,created_time,full_picture,permalink_url', limit: 100 } });
+  return asArray(r).filter((p) => p.scheduled_publish_time).map((p) => ({ id: p.id, platform: 'facebook', status: 'scheduled', at: iso(p.scheduled_publish_time), caption: p.message || '', thumb: p.full_picture || '', permalink: p.permalink_url || '' })).sort((a, b) => a.at.localeCompare(b.at));
+}
+
+/** fetchMetaCalendar({ igId, pageId, token, days }) → [{ id, platform, status 'scheduled' | 'posted', at, caption, thumb, permalink }] */
+export async function fetchMetaCalendar({ igId, pageId, token, days = 60 }) {
+  const since = Math.floor(Date.now() / 1000) - days * 86400;
+  const [sched, fb, ig] = await Promise.all([
+    pageId ? fetchFacebookScheduled(pageId, token).catch(() => []) : [],
+    pageId ? (async () => { const t = await pageTokenCached(pageId, token); const r = await graph(`${pageId}/posts`, { token: t, params: { fields: 'id,message,created_time,full_picture,permalink_url', since, limit: 100 } }); return asArray(r); })().catch(() => []) : [],
+    igId ? graph(`${igId}/media`, { token, params: { fields: 'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp', since, limit: 100 } }).then(asArray).catch(() => []) : [],
+  ]);
+  return [
+    ...sched,
+    ...fb.map((p) => ({ id: p.id, platform: 'facebook', status: 'posted', at: iso(p.created_time), caption: p.message || '', thumb: p.full_picture || '', permalink: p.permalink_url || '' })),
+    ...ig.map((m) => ({ id: m.id, platform: 'instagram', status: 'posted', at: iso(m.timestamp), caption: m.caption || '', thumb: m.thumbnail_url || m.media_url || '', permalink: m.permalink || '', mediaType: m.media_type })),
+  ].sort((a, b) => a.at.localeCompare(b.at));
+}
+

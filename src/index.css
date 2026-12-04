@@ -603,3 +603,7 @@ select.mini { font-size: 12px; padding: 4px 8px; border-radius: 999px; border: 1
 .phone.feedphone .feed-bio { font-size: 12px; margin-top: 8px; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .phone.feedphone .feed-post { grid-template-columns: 72px 1fr; padding: 10px 0; }
 .feedphone-foot { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--border); font-size: 11px; color: var(--text-3); }
+/* ---- Calendar: posts that live on Meta's side */
+.chip.meta { border-style: dashed; }
+.chip.meta.posted { text-decoration: none; opacity: .75; }
+.chip .mbadge { font-size: 9px; font-weight: 700; background: #1877f2; color: #fff; border-radius: 3px; padding: 0 3px; line-height: 13px; flex: none; }

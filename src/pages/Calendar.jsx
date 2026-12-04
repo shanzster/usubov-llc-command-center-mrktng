@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext.jsx';
 import { PageHead, Segmented, Modal, StatusPill, BrandPill, FilterPill, BrandAvatarPicker } from '../components/ui.jsx';
 import Thumb from '../components/Thumb.jsx';
 import PostEditor, { newPost } from '../components/PostEditor.jsx';
 import PublishKit from '../components/PublishKit.jsx';
+import MetaCalendarLoader from '../components/MetaCalendarLoader.jsx';
+import { metaReady, invalidateMeta } from '../services/meta.js';
 import { PLATFORMS, PLATFORM_LABEL, POST_STATUSES, POST_STATUS_LABEL } from '../data/brands.js';
 import { toDateKey, todayKey, monthGrid, startOfWeek, daysInRange, sameDay, combineDateTime, timeOf, isPast, weekLabel } from '../utils/dates.js';
 import { uid } from '../utils/ids.js';
@@ -24,7 +26,19 @@ export default function Calendar() {
   const [fillModal, setFillModal] = useState(false);
   const [fill, setFill] = useState({ scope: 'tier1', range: 'day' });
 
-  const posts = useMemo(() => state.posts.filter((p) => (!brandId || p.brandId === brandId) && (!platform || p.platform === platform) && (!status || p.status === status)), [state.posts, brandId, platform, status]);
+  // Posts that live on Meta's side: Facebook posts scheduled in Business Suite and everything already published.
+  const [showMeta, setShowMeta] = useState(true);
+  const [metaByBrand, setMetaByBrand] = useState({});
+  const [metaTick, setMetaTick] = useState(0);
+  const connected = useMemo(() => state.brands.filter((b) => metaReady(b.id)), [state.brands]);
+  const onMetaData = useCallback((id, items) => setMetaByBrand((m) => (m[id] === items ? m : { ...m, [id]: items })), []);
+  const metaPosts = useMemo(() => {
+    const publishedHere = new Set(state.posts.map((p) => p.published?.id).filter(Boolean));
+    return Object.values(metaByBrand).flat().filter((p) => !publishedHere.has(p.metaId));
+  }, [metaByBrand, state.posts]);
+  const allPosts = useMemo(() => (showMeta ? [...state.posts, ...metaPosts] : state.posts), [state.posts, metaPosts, showMeta]);
+  const posts = useMemo(() => allPosts.filter((p) => (!brandId || p.brandId === brandId) && (!platform || p.platform === platform) && (!status || p.status === status)), [allPosts, brandId, platform, status]);
+  const openPost = (p) => { if (p.meta) { if (p.meta.permalink) window.open(p.meta.permalink, '_blank', 'noopener'); } else setEditing(p); };
   const markers = state.campaignMarkers.filter((m) => !brandId || m.brandId === brandId);
   const brandOf = (id) => state.brands.find((b) => b.id === id);
 
@@ -78,7 +92,10 @@ export default function Calendar() {
         <BrandPill brands={state.brands} value={brandId} onChange={setBrandId} />
         <FilterPill label="Platform" value={platform} onChange={setPlatform} options={PLATFORMS.map((p) => ({ value: p, label: PLATFORM_LABEL[p] }))} />
         <FilterPill label="Status" value={status} onChange={setStatus} options={POST_STATUSES.map((s) => ({ value: s, label: POST_STATUS_LABEL[s] }))} />
+        {connected.length > 0 && <label className="small row" style={{ gap: 6 }} title="Facebook posts scheduled in Meta Business Suite, plus everything already published on Instagram and Facebook"><input type="checkbox" checked={showMeta} onChange={(e) => setShowMeta(e.target.checked)} /> Meta posts <span className="faint">({metaPosts.length})</span></label>}
+        {connected.length > 0 && showMeta && <button className="btn sm ghost" onClick={() => { invalidateMeta('metacal:'); setMetaByBrand({}); setMetaTick(metaTick + 1); }}>↻</button>}
       </div>
+      {showMeta && connected.map((b) => <MetaCalendarLoader key={`${b.id}:${metaTick}`} brand={b} onData={onMetaData} />)}
 
       {view === 'month' && (
         <div className="cal-month">
@@ -90,7 +107,7 @@ export default function Calendar() {
               <div key={d.toISOString()} className={`cal-cell ${dim ? 'dim' : ''} ${sameDay(d, new Date()) ? 'today' : ''}`} onClick={() => { setCursor(d); setView('day'); }}>
                 <span className="dnum">{d.getDate()}</span>
                 {mk.slice(0, 1).map((m) => <span key={m.id} className="chip marker" title={m.name}>{m.type === 'launch' ? '★' : '◐'} {m.name}</span>)}
-                {list.slice(0, 4).map((p) => <Chip key={p.id} post={p} brand={brandOf(p.brandId)} onClick={(e) => { e.stopPropagation(); setEditing(p); }} />)}
+                {list.slice(0, 4).map((p) => <Chip key={p.id} post={p} brand={brandOf(p.brandId)} onClick={(e) => { e.stopPropagation(); openPost(p); }} />)}
                 {list.length > 4 && <span className="small faint">+{list.length - 4} more</span>}
                 <span className="addday" title="New post on this day" onClick={(e) => { e.stopPropagation(); setEditing(newPost({ brandId, scheduledAt: combineDateTime(toDateKey(d), '09:00') })); }}>＋</span>
               </div>
@@ -106,7 +123,7 @@ export default function Calendar() {
               <h4>{DOW[(d.getDay() + 6) % 7]} {d.getDate()}</h4>
               {markersOn(d).map((m) => <div key={m.id} className="chip marker mb" style={{ marginBottom: 6 }}>{m.type === 'launch' ? '★' : '◐'} {m.name}</div>)}
               <div className="stack" style={{ gap: 6 }}>
-                {postsOn(d).map((p) => <PostCard key={p.id} post={p} brand={brandOf(p.brandId)} onClick={() => setEditing(p)} />)}
+                {postsOn(d).map((p) => <PostCard key={p.id} post={p} brand={brandOf(p.brandId)} onClick={() => openPost(p)} />)}
                 <button className="btn ghost sm" onClick={() => setEditing(newPost({ brandId, scheduledAt: combineDateTime(toDateKey(d), '09:00') }))}>+ add</button>
               </div>
             </div>
@@ -119,13 +136,13 @@ export default function Calendar() {
           <div className="card">
             {markersOn(cursor).map((m) => <div key={m.id} className="notice warn mb">{m.type === 'launch' ? '★ Collection launch' : '◐ Seasonal campaign'}: <b>{m.name}</b> · {brandOf(m.brandId)?.name} <button className="btn ghost sm" style={{ float: 'right' }} onClick={() => api.remove('campaignMarkers', m.id, `Removed marker ${m.name}`)}>remove</button></div>)}
             {postsOn(cursor).length === 0 ? <div className="empty"><h3>No posts on this day</h3><div className="small">Use “Auto-fill slots” to create the 3-a-day template for each brand, or add a post.</div></div> : (
-              <div className="stack">{postsOn(cursor).map((p) => <PostCard key={p.id} post={p} brand={brandOf(p.brandId)} onClick={() => setEditing(p)} onKit={p.status !== 'posted' ? () => setKit(p) : null} full />)}</div>
+              <div className="stack">{postsOn(cursor).map((p) => <PostCard key={p.id} post={p} brand={brandOf(p.brandId)} onClick={() => openPost(p)} onKit={p.status !== 'posted' && !p.meta ? () => setKit(p) : null} full />)}</div>
             )}
           </div>
           <div className="card">
             <h3 className="mb">Slot coverage</h3>
             {(brandId ? state.brands.filter((b) => b.id === brandId) : state.brands).map((b) => {
-              const list = state.posts.filter((p) => p.brandId === b.id && p.scheduledAt && sameDay(p.scheduledAt, cursor));
+              const list = allPosts.filter((p) => p.brandId === b.id && p.scheduledAt && sameDay(p.scheduledAt, cursor));
               return (
                 <div key={b.id} className="row small" style={{ padding: '4px 0', borderBottom: '1px solid var(--border)' }}>
                   <span className="brand-badge"><span className="swatch" style={{ background: b.color }} />{b.name}</span>
@@ -173,9 +190,9 @@ export default function Calendar() {
 function Chip({ post, brand, onClick }) {
   const missed = post.status === 'scheduled' && isPast(post.scheduledAt);
   return (
-    <span className={`chip ${missed ? 'missed' : post.status}`} onClick={onClick} title={`${brand?.name} · ${PLATFORM_LABEL[post.platform]} · ${POST_STATUS_LABEL[post.status]}`}>
+    <span className={`chip ${missed ? 'missed' : post.status} ${post.meta ? 'meta' : ''}`} onClick={onClick} title={`${brand?.name} · ${PLATFORM_LABEL[post.platform]} · ${POST_STATUS_LABEL[post.status]}${post.meta ? (post.meta.scheduled ? ' · scheduled in Meta Business Suite' : ' · live on Meta') : ''}`}>
       <span className="sw" style={{ background: brand?.color }} />
-      {timeOf(post.scheduledAt)} {brand?.name}
+      {post.meta && <span className="mbadge">M</span>}{timeOf(post.scheduledAt)} {brand?.name}
     </span>
   );
 }
@@ -188,11 +205,13 @@ function PostCard({ post, brand, onClick, onKit, full }) {
     <div className="post-card" onClick={onClick} style={{ borderLeft: `3px solid ${brand?.color || 'var(--border)'}` }}>
       <div className="row between small">
         <span><b>{timeOf(post.scheduledAt)}</b> · {PLATFORM_LABEL[post.platform]}</span>
-        <span className="row" style={{ gap: 6 }}><StatusPill status={missed ? 'suspended' : post.status} label={missed ? 'Missed' : POST_STATUS_LABEL[post.status]} />{onKit && <button className="btn sm primary" onClick={(e) => { e.stopPropagation(); onKit(); }}>Publish kit</button>}</span>
+        <span className="row" style={{ gap: 6 }}>{post.meta && <span className="pill accent" style={{ fontSize: 10 }}>{post.meta.scheduled ? 'Meta Business Suite' : 'Live on Meta'}</span>}<StatusPill status={missed ? 'suspended' : post.status} label={missed ? 'Missed' : POST_STATUS_LABEL[post.status]} />{onKit && <button className="btn sm primary" onClick={(e) => { e.stopPropagation(); onKit(); }}>Publish kit</button>}{post.meta?.permalink && <a className="btn sm" href={post.meta.permalink} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>Open ↗</a>}</span>
       </div>
       <div className="row small"><span className="brand-badge"><span className="swatch" style={{ background: brand?.color }} />{brand?.name}</span>{post.pillar && <span className="tag">{post.pillar}</span>}</div>
       <div className="cap" style={full ? { WebkitLineClamp: 3 } : undefined}>{post.caption || <i className="faint">No caption yet</i>}</div>
+      {post.meta?.thumb && <div className="thumbs"><img src={post.meta.thumb} alt="" style={{ width: 34, height: 34, objectFit: 'cover', borderRadius: 6 }} /></div>}
       {attached.length > 0 && <div className="thumbs">{attached.map((a) => <span key={a.id} style={{ width: 34, height: 34, borderRadius: 6, overflow: 'hidden', background: 'var(--surface-3)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><Thumb asset={a} style={{ width: 34, height: 34, objectFit: 'cover' }} /></span>)}</div>}
     </div>
   );
 }
+
