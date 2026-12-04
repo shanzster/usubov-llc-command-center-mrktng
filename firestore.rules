@@ -1,0 +1,10 @@
+rules_version = '2';
+// Paste into Firebase console → Firestore Database → Rules.
+// Any signed-in Firebase user (the app signs in anonymously) may read and write the workspace.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /workspaces/{path=**} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}
