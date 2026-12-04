@@ -393,13 +393,15 @@ export async function fetchFacebookScheduled(pageId, userToken) {
   return asArray(r).filter((p) => p.scheduled_publish_time).map((p) => ({ id: p.id, platform: 'facebook', status: 'scheduled', at: iso(p.scheduled_publish_time), caption: p.message || '', thumb: p.full_picture || '', permalink: p.permalink_url || '' })).sort((a, b) => a.at.localeCompare(b.at));
 }
 
-/** fetchMetaCalendar({ igId, pageId, token, days }) → [{ id, platform, status 'scheduled' | 'posted', at, caption, thumb, permalink }] */
-export async function fetchMetaCalendar({ igId, pageId, token, days = 60 }) {
-  const since = Math.floor(Date.now() / 1000) - days * 86400;
+/**
+ * fetchMetaCalendar({ igId, pageId, token, maxPages }) → [{ id, platform, status 'scheduled' | 'posted', at, caption, thumb, permalink }]
+ * Every published post on both platforms (up to maxPages × 100 each, newest first) plus any API-visible scheduled Facebook post.
+ */
+export async function fetchMetaCalendar({ igId, pageId, token, maxPages = 5 }) {
   const [sched, fb, ig] = await Promise.all([
     pageId ? fetchFacebookScheduled(pageId, token).catch(() => []) : [],
-    pageId ? (async () => { const t = await pageTokenCached(pageId, token); const r = await graph(`${pageId}/posts`, { token: t, params: { fields: 'id,message,created_time,full_picture,permalink_url', since, limit: 100 } }); return asArray(r); })().catch(() => []) : [],
-    igId ? graph(`${igId}/media`, { token, params: { fields: 'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp', since, limit: 100 } }).then(asArray).catch(() => []) : [],
+    pageId ? (async () => { const t = await pageTokenCached(pageId, token); const r = await graph(`${pageId}/posts`, { token: t, params: { fields: 'id,message,created_time,full_picture,permalink_url', limit: 100 } }); return allPages(r, { maxPages }); })().catch(() => []) : [],
+    igId ? graph(`${igId}/media`, { token, params: { fields: 'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp', limit: 100 } }).then((r) => allPages(r, { maxPages })).catch(() => []) : [],
   ]);
   return [
     ...sched,

@@ -44,6 +44,12 @@ export default function Calendar() {
     return Object.values(metaByBrand).flat().filter((p) => !publishedHere.has(p.metaId));
   }, [metaByBrand, state.posts]);
   const allPosts = useMemo(() => (showMeta ? [...state.posts, ...metaPosts] : state.posts), [state.posts, metaPosts, showMeta]);
+  const metaSummary = useMemo(() => {
+    const inView = (d) => (view === 'month' ? d.getMonth() === cursor.getMonth() && d.getFullYear() === cursor.getFullYear() : view === 'week' ? daysInRange(startOfWeek(cursor), 7).some((x) => sameDay(x, d)) : sameDay(d, cursor));
+    const counts = {};
+    for (const p of metaPosts) if (p.scheduledAt && inView(new Date(p.scheduledAt))) counts[p.brandId] = (counts[p.brandId] || 0) + 1;
+    return Object.entries(counts).map(([id, n]) => [state.brands.find((b) => b.id === id)?.name || id, n]).sort((a, b) => b[1] - a[1]);
+  }, [metaPosts, view, cursor, state.brands]);
   const posts = useMemo(() => allPosts.filter((p) => (!brandId || p.brandId === brandId) && (!platform || p.platform === platform) && (!status || p.status === status)), [allPosts, brandId, platform, status]);
   const openPost = (p) => { if (p.meta) { if (p.meta.permalink) window.open(p.meta.permalink, '_blank', 'noopener'); } else setEditing(p); };
   const markers = state.campaignMarkers.filter((m) => !brandId || m.brandId === brandId);
@@ -99,8 +105,9 @@ export default function Calendar() {
         <BrandPill brands={state.brands} value={brandId} onChange={setBrandId} />
         <FilterPill label="Platform" value={platform} onChange={setPlatform} options={PLATFORMS.map((p) => ({ value: p, label: PLATFORM_LABEL[p] }))} />
         <FilterPill label="Status" value={status} onChange={setStatus} options={POST_STATUSES.map((s) => ({ value: s, label: POST_STATUS_LABEL[s] }))} />
-        {connected.length > 0 && <label className="small row" style={{ gap: 6 }} title="Facebook posts scheduled in Meta Business Suite, plus everything already published on Instagram and Facebook"><input type="checkbox" checked={showMeta} onChange={(e) => setShowMeta(e.target.checked)} /> Meta posts <span className="faint">{showMeta && metaLoading ? '(loading…)' : `(${metaPosts.length})`}</span></label>}
+        {connected.length > 0 && <label className="small row" style={{ gap: 6 }} title="Every post published on Instagram and Facebook, plus Facebook posts scheduled through the API. Posts scheduled inside Meta Business Suite are not exposed by Meta until they go live."><input type="checkbox" checked={showMeta} onChange={(e) => setShowMeta(e.target.checked)} /> Meta posts <span className="faint">{showMeta && metaLoading ? '(loading…)' : `(${metaPosts.length})`}</span></label>}
         {connected.length > 0 && showMeta && <button className="btn sm ghost" onClick={() => { invalidateMeta('metacal:'); setMetaByBrand({}); setMetaTick(metaTick + 1); }}>↻</button>}
+        {connected.length > 0 && showMeta && !metaLoading && metaSummary.length > 0 && <span className="small faint">{view === 'month' ? 'This month' : view === 'week' ? 'This week' : 'Today'}: {metaSummary.map(([name, n]) => `${name} ${n}`).join(' · ')}</span>}
       </div>
       {showMeta && connected.map((b) => <MetaCalendarLoader key={`${b.id}:${metaTick}`} brand={b} onData={onMetaData} />)}
       {showMeta && metaErrors.length > 0 && <div className="notice critical mb small">Could not load Meta posts · {metaErrors.join(' · ')}</div>}
