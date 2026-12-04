@@ -2,9 +2,16 @@ import { Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import Login from './pages/Login.jsx';
 import { auth } from './services/auth.js';
 
+// Preview mode: the passcode screen is off and everyone lands straight in the Command Center as the owner.
+// Flip PREVIEW_OPEN to false to bring the login page back.
+export const PREVIEW_OPEN = true;
+
 function RequireAuth() {
   const loc = useLocation();
-  if (!auth.session()) return <Navigate to="/login" replace state={{ from: loc.pathname + loc.search }} />;
+  if (!auth.session()) {
+    if (!PREVIEW_OPEN) return <Navigate to="/login" replace state={{ from: loc.pathname + loc.search }} />;
+    auth.signIn('ramal', true);
+  }
   return <Outlet />;
 }
 import AppLayout from './layouts/AppLayout.jsx';
@@ -28,7 +35,7 @@ import Feed from './pages/Feed.jsx';
 export default function App() {
   return (
     <Routes>
-      <Route path="login" element={auth.session() ? <Navigate to="/" replace /> : <Login />} />
+      <Route path="login" element={PREVIEW_OPEN || auth.session() ? <Navigate to="/" replace /> : <Login />} />
       <Route element={<RequireAuth />}>
       <Route element={<AppLayout />}>
         <Route index element={<Dashboard />} />

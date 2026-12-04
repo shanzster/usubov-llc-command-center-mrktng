@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, Link } from 'react-router-dom';
 import { useApp, USERS } from '../context/AppContext.jsx';
 import { auth } from '../services/auth.js';
+import { PREVIEW_OPEN } from '../App.jsx';
 import { useAlerts } from '../hooks/useDerived.js';
 import { Icons } from '../components/icons.jsx';
 import SearchPalette from '../components/SearchPalette.jsx';
@@ -76,7 +77,7 @@ export default function AppLayout() {
             <div className="right">
               <NavLink to="/settings" className="btn ghost sm">{Icons.settings()}<span style={{ marginLeft: 4 }}>Settings</span></NavLink>
               <span className="avatar">{user.initials}</span><span>{user.name}</span>
-              <button className="btn ghost sm" title="Sign out" onClick={() => { auth.signOut(); window.location.assign('/login'); }}>Sign out</button>
+              {!PREVIEW_OPEN && <button className="btn ghost sm" title="Sign out" onClick={() => { auth.signOut(); window.location.assign('/login'); }}>Sign out</button>}
             </div>
           </div>
           <main className="main"><Outlet /></main>
