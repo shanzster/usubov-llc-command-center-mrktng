@@ -31,13 +31,19 @@ const RAW = [
 
 export const DEFAULT_SLOTS = ['09:00', '13:00', '18:00'];
 
-// Known storefronts (from each brand's Meta profile). Fill the rest in the brand hub; empty ones stay editable.
+// Storefronts per brand (Ramal's list, 2026-12-05). VASSOE, ALLEVAN, MENORVA and WEARANCHOR have no store yet.
 export const STORE_URLS = {
+  oaklynwear: 'https://oaklynwear.com',
   luxyatelier: 'https://avalinbrooke.com',
-  bellamonza: 'https://bellamonza.com',
-  ellenausley: 'https://ellenausley.com',
-  novanoir: 'https://bynovanoir.com',
   redbarn: 'https://redbarnapparel.com',
+  novanoir: 'https://bynovanoir.com',
+  roselynatelier: 'https://roselynatelier.com',
+  novadesire: 'https://novadesire.com',
+  bellamonza: 'https://bellamonza.com',
+  khylan: 'https://khylan.com',
+  ellenausley: 'https://ellenausley.com',
+  elleswim: 'https://elleswim.com',
+  sicilyatelier: 'https://sicilyatelier.com',
 };
 
 // Brand guidelines beyond the basics. Everything here feeds the brand brief (utils/brief.js).
