@@ -31,6 +31,15 @@ const RAW = [
 
 export const DEFAULT_SLOTS = ['09:00', '13:00', '18:00'];
 
+// Known storefronts (from each brand's Meta profile). Fill the rest in the brand hub; empty ones stay editable.
+export const STORE_URLS = {
+  luxyatelier: 'https://avalinbrooke.com',
+  bellamonza: 'https://bellamonza.com',
+  ellenausley: 'https://ellenausley.com',
+  novanoir: 'https://bynovanoir.com',
+  redbarn: 'https://redbarnapparel.com',
+};
+
 // Brand guidelines beyond the basics. Everything here feeds the brand brief (utils/brief.js).
 export const DEFAULT_GUIDE = {
   fontHeading: '', fontBody: '', fontUrl: '', fontNotes: '',
@@ -190,7 +199,7 @@ export const SEED_BRANDS = RAW.map(([id, name, market, focus, tier], i) => ({
   focus,
   tier,
   color: PALETTE[i % PALETTE.length],
-  storeUrl: '',
+  storeUrl: STORE_URLS[id] || '',
   logoUrl: '',
   slogan: '',
   tone: '',

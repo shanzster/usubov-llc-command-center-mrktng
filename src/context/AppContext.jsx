@@ -1,4 +1,4 @@
-import { DEFAULT_GUIDE, EMPTY_CATALOG, DEFAULT_PERSONA, PERSONAS } from '../data/brands.js';
+import { DEFAULT_GUIDE, EMPTY_CATALOG, DEFAULT_PERSONA, PERSONAS, STORE_URLS } from '../data/brands.js';
 import { createContext, useContext, useEffect, useMemo, useReducer, useCallback, useRef } from 'react';
 import { buildSeed } from '../data/seed.js';
 import { uid } from '../utils/ids.js';
@@ -27,7 +27,7 @@ function load() {
       const seed = buildSeed();
       // Fill in any collection added after the user's data was saved.
       const socialAccounts = (parsed.socialAccounts || seed.socialAccounts).map((a) => ({ bio: '', linkInBio: '', followerLog: [], notes: '', hashtagSets: [], access: a.brandId === 'oaklynwear' ? 'limited' : 'admin', engagementLog: [], authenticity: {}, ...a }));
-      const brands = (parsed.brands || seed.brands).map((b) => ({ ...b, guide: { ...DEFAULT_GUIDE, ...(b.guide || {}) }, persona: { ...DEFAULT_PERSONA, ...(PERSONAS[b.id] || {}), ...Object.fromEntries(Object.entries(b.persona || {}).filter(([, v]) => v !== '' && v != null)) }, logoData: b.logoData || '', catalog: { ...EMPTY_CATALOG, ...(b.catalog || {}) } }));
+      const brands = (parsed.brands || seed.brands).map((b) => ({ ...b, storeUrl: b.storeUrl || STORE_URLS[b.id] || '', guide: { ...DEFAULT_GUIDE, ...(b.guide || {}) }, persona: { ...DEFAULT_PERSONA, ...(PERSONAS[b.id] || {}), ...Object.fromEntries(Object.entries(b.persona || {}).filter(([, v]) => v !== '' && v != null)) }, logoData: b.logoData || '', catalog: { ...EMPTY_CATALOG, ...(b.catalog || {}) } }));
       return { ...seed, ...parsed, brands, socialAccounts, activity: parsed.activity || [], newsletter: { ...seed.newsletter, ...(parsed.newsletter || {}) } };
     }
   } catch (e) {
